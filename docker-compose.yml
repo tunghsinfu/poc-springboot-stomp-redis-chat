@@ -1,0 +1,45 @@
+name: chat-redis-pubsub
+
+services:
+  redis:
+    image: redis:7-alpine
+    container_name: chat-redis
+    command: redis-server --appendonly no
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    ports:
+      - "6379:6379"   # 方便用 redis-cli 觀察 Pub/Sub（可移除）
+
+  chat-app-1:
+    build: ./backend
+    container_name: chat-app-1
+    environment:
+      SPRING_DATA_REDIS_HOST: redis
+      APP_SERVER_ID: chat-app-1
+    depends_on:
+      redis:
+        condition: service_healthy
+
+  chat-app-2:
+    build: ./backend
+    container_name: chat-app-2
+    environment:
+      SPRING_DATA_REDIS_HOST: redis
+      APP_SERVER_ID: chat-app-2
+    depends_on:
+      redis:
+        condition: service_healthy
+
+  nginx:
+    image: nginx:1.27-alpine
+    container_name: chat-nginx
+    ports:
+      - "8080:80"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      - chat-app-1
+      - chat-app-2

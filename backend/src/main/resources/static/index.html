@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>跨服務聊天室 | Spring Boot + Redis Pub/Sub</title>
+    <script src="https://cdn.jsdelivr.net/npm/sockjs-client@1.6.1/dist/sockjs.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/stompjs@2.3.3/lib/stomp.min.js"></script>
+    <style>
+        * { box-sizing: border-box; font-family: -apple-system, "Segoe UI", "Noto Sans TC", sans-serif; }
+        body { margin: 0; background: #0f172a; color: #e2e8f0; display: flex; justify-content: center; min-height: 100vh; }
+        #chat { width: 100%; max-width: 720px; padding: 24px; display: flex; flex-direction: column; gap: 12px; }
+        h1 { font-size: 20px; margin: 0; }
+        h1 small { display: block; font-size: 13px; color: #94a3b8; font-weight: 400; margin-top: 4px; }
+        #messages {
+            flex: 1; min-height: 320px; max-height: 60vh; overflow-y: auto;
+            background: #1e293b; border: 1px solid #334155; border-radius: 8px; padding: 12px;
+        }
+        .msg { padding: 6px 8px; border-bottom: 1px dashed #334155; font-size: 14px; }
+        .msg .sender { color: #38bdf8; font-weight: 600; margin-right: 8px; }
+        .msg .server { color: #f472b6; font-size: 12px; margin-left: 8px; }
+        .sys { color: #a3e635; font-size: 13px; padding: 6px 8px; }
+        #controls { display: flex; gap: 8px; }
+        input, button { padding: 10px 12px; border-radius: 6px; border: 1px solid #334155; background: #1e293b; color: #e2e8f0; font-size: 14px; }
+        input#sender { width: 120px; }
+        input#content { flex: 1; }
+        button { background: #0284c7; border: none; cursor: pointer; font-weight: 600; }
+        button:hover { background: #0369a1; }
+        .badge { text-align: center; font-size: 12px; color: #94a3b8; }
+    </style>
+</head>
+<body>
+<div id="chat">
+    <h1>跨服務聊天室 <small>Spring Boot (WebSocket/STOMP) + Redis Pub/Sub — 訊息後方的 [serverId] 代表實際處理的實例</small></h1>
+    <div id="messages"></div>
+    <div id="controls">
+        <input id="sender" placeholder="暱稱" value="路人甲" maxlength="20">
+        <input id="content" placeholder="輸入訊息，Enter 送出" maxlength="200">
+        <button id="btnSend">送出</button>
+    </div>
+</div>
+
+<script>
+    const socket = new SockJS('/ws');
+    const client = Stomp.over(socket);
+    client.debug = null; // 關閉 STOMP 除錯輸出
+
+    client.connect({}, function (frame) {
+        addSystem('已連線！訊息會經由 Redis 廣播到所有服務實例。');
+        client.subscribe('/topic/chat', function (payload) {
+            addMessage(JSON.parse(payload.body));
+        });
+    }, function (err) {
+        addSystem('連線失敗：' + err);
+    });
+
+    function send() {
+        const content = document.getElementById('content').value.trim();
+        const sender = document.getElementById('sender').value.trim() || '匿名';
+        if (!content) return;
+        client.send('/app/send', {}, JSON.stringify({ sender: sender, content: content }));
+        document.getElementById('content').value = '';
+    }
+
+    function escapeHtml(s) {
+        return s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+
+    function addMessage(msg) {
+        const div = document.createElement('div');
+        div.className = 'msg';
+        div.innerHTML = '<span class="sender">' + escapeHtml(msg.sender) + '</span>'
+            + escapeHtml(msg.content)
+            + '<span class="server">[' + escapeHtml(msg.serverId) + ']</span>';
+        document.getElementById('messages').appendChild(div);
+        autoScroll();
+    }
+
+    function addSystem(text) {
+        const div = document.createElement('div');
+        div.className = 'sys';
+        div.textContent = '• ' + text;
+        document.getElementById('messages').appendChild(div);
+        autoScroll();
+    }
+
+    function autoScroll() {
+        const el = document.getElementById('messages');
+        el.scrollTop = el.scrollHeight;
+    }
+
+    document.getElementById('btnSend').addEventListener('click', send);
+    document.getElementById('content').addEventListener('keydown', e => { if (e.key === 'Enter') send(); });
+</script>
+</body>
+</html>

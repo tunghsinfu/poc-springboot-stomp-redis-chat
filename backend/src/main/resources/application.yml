@@ -1,0 +1,20 @@
+spring:
+  application:
+    name: chat-backend
+
+  data:
+    redis:
+      host: ${SPRING_DATA_REDIS_HOST:localhost}
+      port: ${SPRING_DATA_REDIS_PORT:6379}
+      timeout: 5s
+
+server:
+  port: 8080
+
+app:
+  # 唯一識別這個服務實例，用於在聊天訊息中顯示是哪一個 instance 轉發的
+  server-id: ${APP_SERVER_ID:local}
+
+logging:
+  level:
+    com.example.chat: INFO
